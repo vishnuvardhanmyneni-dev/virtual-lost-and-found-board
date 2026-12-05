@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Virtual Lost and Found Board</title>
+  <meta name="description" content="Lost and found board for our school and residential colony.">
+  <script>
+    /* Apply the saved theme before first paint to avoid a light flash. */
+    try { if (localStorage.getItem('vlfb.theme.v1') === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div>
+        <h1>🔎 Virtual Lost &amp; Found Board</h1>
+        <p class="sub">School &amp; Colony community board. No phone numbers or emails are shown here.</p>
+      </div>
+      <div class="top-actions">
+        <button id="openSettings" class="btn ghost icon" type="button" aria-label="Settings" title="Settings">⚙️</button>
+        <button id="openPost" class="btn primary" type="button">+ Post an item</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="stats" aria-live="polite">
+      <div class="stat"><strong id="statActive">0</strong><span>Active</span></div>
+      <div class="stat lost"><strong id="statLost">0</strong><span>Lost</span></div>
+      <div class="stat found"><strong id="statFound">0</strong><span>Found</span></div>
+      <div class="stat returned"><strong id="statReturned">0</strong><span>Returned</span></div>
+    </section>
+
+    <section class="controls" aria-label="Filters">
+      <div class="chips" role="group" aria-label="Filter by type">
+        <button class="chip active" data-type="all" type="button">All</button>
+        <button class="chip" data-type="lost" type="button">Lost</button>
+        <button class="chip" data-type="found" type="button">Found</button>
+      </div>
+      <div class="row">
+        <label class="field grow">
+          <span>Category</span>
+          <select id="filterCategory"></select>
+        </label>
+        <label class="field grow">
+          <span>Search</span>
+          <input id="search" type="search" placeholder="Name, place, description">
+        </label>
+      </div>
+      <label class="switch">
+        <input id="toggleArchive" type="checkbox">
+        <span>Show returned archive</span>
+      </label>
+    </section>
+
+    <p id="syncStatus" class="sync connecting" role="status">● Connecting to the shared board…</p>
+    <h2 id="listTitle" class="list-title">Active listings</h2>
+    <section id="list" class="grid" aria-live="polite"></section>
+    <p id="empty" class="empty" hidden>No items match. Try another filter or post a new item.</p>
+  </main>
+
+  <footer class="wrap foot">
+    Posts, messages and returns are shared live with everyone on the same sync topic, and a copy is kept in this browser. Meet in public school or colony spots such as the front office or security gate.
+  </footer>
+
+  <!-- Post form dialog -->
+  <div id="postModal" class="overlay" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="postTitle">
+      <div class="sheet-head">
+        <h2 id="postTitle">Post an item</h2>
+        <button class="icon-btn" data-close aria-label="Close" type="button">✕</button>
+      </div>
+      <form id="postForm" novalidate>
+        <fieldset class="seg">
+          <legend>Type</legend>
+          <label><input type="radio" name="type" value="lost" checked><span>I lost it</span></label>
+          <label><input type="radio" name="type" value="found"><span>I found it</span></label>
+        </fieldset>
+        <label class="field"><span>Item name</span>
+          <input name="name" maxlength="60" required placeholder="e.g. Blue steel water bottle">
+        </label>
+        <label class="field"><span>Category</span>
+          <select name="category" id="formCategory" required></select>
+        </label>
+        <label class="field"><span>Where (location)</span>
+          <input name="location" maxlength="80" required placeholder="e.g. Playground, Block C gate">
+        </label>
+        <div class="row">
+          <label class="field grow"><span>Date</span>
+            <input name="date" type="date" required>
+          </label>
+          <label class="field grow"><span>Time or day</span>
+            <input name="time" maxlength="40" placeholder="e.g. 3:30 PM or Monday lunch">
+          </label>
+        </div>
+        <label class="field"><span>Short description</span>
+          <textarea name="description" maxlength="240" rows="3" placeholder="Colour, brand, marks. Do not include phone or email."></textarea>
+        </label>
+        <div class="field photo-field">
+          <span>Photo (optional)</span>
+          <div class="photo-row">
+            <input id="photoInput" class="sr-only" type="file" accept="image/*">
+            <label for="photoInput" class="btn ghost small photo-btn" id="photoBtn">📷 Add photo</label>
+            <div id="photoPreview" class="photo-preview" hidden>
+              <img id="photoThumb" alt="Selected photo preview">
+              <button id="photoRemove" class="btn ghost small" type="button">Remove</button>
+            </div>
+          </div>
+          <small class="hint">Resized on your device before sharing. Avoid faces, names or ID numbers in the photo.</small>
+          <p id="photoError" class="error" role="alert" hidden></p>
+        </div>
+        <p id="postError" class="error" role="alert" hidden></p>
+        <div class="actions">
+          <button class="btn ghost" data-close type="button">Cancel</button>
+          <button class="btn primary" type="submit">Post to board</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Contact drawer -->
+  <div id="contactModal" class="overlay" hidden>
+    <div class="sheet drawer" role="dialog" aria-modal="true" aria-labelledby="contactTitle">
+      <div class="sheet-head">
+        <h2 id="contactTitle">This is mine</h2>
+        <button class="icon-btn" data-close aria-label="Close" type="button">✕</button>
+      </div>
+      <p id="contactItem" class="contact-item"></p>
+      <p class="note">Messages are posted on this shared board and can be read by other users of the page. Do not share a phone number or email.</p>
+      <form id="contactForm" novalidate>
+        <label class="field"><span>Message to the poster</span>
+          <textarea name="message" rows="4" maxlength="400" required placeholder="Describe something only the owner would know (a sticker, scratch, contents)."></textarea>
+        </label>
+        <label class="field"><span>Safe pickup note (optional)</span>
+          <input name="pickup" maxlength="120" placeholder="e.g. Front office, after school at 3:45 PM">
+        </label>
+        <p id="contactError" class="error" role="alert" hidden></p>
+        <p id="contactOk" class="ok" role="status" hidden></p>
+        <div class="actions">
+          <button class="btn ghost" data-close type="button">Close</button>
+          <button class="btn primary" type="submit">Send message</button>
+        </div>
+      </form>
+      <div id="thread" class="thread" hidden>
+        <h3>Messages sent on this item</h3>
+        <ul id="threadList"></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Possible matches drawer -->
+  <div id="matchesModal" class="overlay" hidden>
+    <div class="sheet drawer" role="dialog" aria-modal="true" aria-labelledby="matchesTitle">
+      <div class="sheet-head">
+        <h2 id="matchesTitle">Possible matches</h2>
+        <button class="icon-btn" data-close aria-label="Close" type="button">✕</button>
+      </div>
+      <p id="matchesFor" class="contact-item"></p>
+      <p class="note">Suggested from category, keywords, place and date. Always check details before arranging a pickup.</p>
+      <ul id="matchesList" class="match-list"></ul>
+      <p id="matchesEmpty" class="empty" hidden>No strong matches right now.</p>
+    </div>
+  </div>
+
+  <!-- Settings -->
+  <div id="settingsModal" class="overlay" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="sheet-head">
+        <h2 id="settingsTitle">Settings</h2>
+        <button class="icon-btn" data-close aria-label="Close" type="button">✕</button>
+      </div>
+
+      <section class="set-block">
+        <h3>Appearance</h3>
+        <div class="seg theme" role="radiogroup" aria-label="Theme">
+          <label><input type="radio" name="theme" value="light"><span>☀️ Light mode</span></label>
+          <label><input type="radio" name="theme" value="dark"><span>🌙 Dark mode</span></label>
+        </div>
+      </section>
+
+      <section class="set-block">
+        <h3>Community Sync Topic</h3>
+        <p class="hint">Everyone using the same topic sees the same board. Anyone who knows the name can read and post to it, so pick a hard-to-guess name for a private room.</p>
+        <form id="topicForm" novalidate>
+          <label class="field"><span>Topic name</span>
+            <input id="topicInput" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false">
+          </label>
+          <p id="topicError" class="error" role="alert" hidden></p>
+          <div class="actions">
+            <button id="topicDefault" class="btn ghost" type="button">Use default</button>
+            <button class="btn primary" type="submit">Save &amp; switch</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="set-block">
+        <h3>Board data</h3>
+        <div class="stack">
+          <button id="addSamples" class="btn ghost" type="button">Add more samples</button>
+          <button id="clearReturned" class="btn ghost danger" type="button">Clear returned archive</button>
+          <button id="resetBoard" class="btn ghost danger" type="button">Reset board</button>
+        </div>
+        <p class="hint" style="margin-top:10px">These actions change this device only. Other users keep their copy.</p>
+      </section>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
